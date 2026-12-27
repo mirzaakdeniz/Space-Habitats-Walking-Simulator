@@ -1,0 +1,25 @@
+# Strictly excluded reference/source folders (copyright protection)
+Inspo/
+Origs/
+
+# Node / Vite build artifacts
+web-sim/node_modules/
+web-sim/dist/
+web-sim/.vite/
+*.log
+
+# Unused staged asset kits & Blender backups (keep deployed repo lean)
+web-sim/public/assets/kits/
+docs/blender/*.blend1
+
+# Internal AI agent rules/skills & personal scratch notes
+.agents/
+AGENTS.md
+Starter.md
+Habitat Ideas.txt
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+.env
+.env.*
