@@ -168,6 +168,21 @@ export class PhysicsWorld {
     return this.world.createRigidBody(desc);
   }
 
+  public createFixedBody(
+    position: THREE.Vector3,
+    quaternion: THREE.Quaternion,
+  ): RAPIER.RigidBody {
+    const desc = RAPIER.RigidBodyDesc.fixed()
+      .setTranslation(position.x, position.y, position.z)
+      .setRotation({
+        x: quaternion.x,
+        y: quaternion.y,
+        z: quaternion.z,
+        w: quaternion.w,
+      });
+    return this.world.createRigidBody(desc);
+  }
+
   public addBoxCollider(
     body: RAPIER.RigidBody,
     size: THREE.Vector3,

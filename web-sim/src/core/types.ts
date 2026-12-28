@@ -141,6 +141,9 @@ export interface Habitat {
   getPresetHotkeyLabel(): string;
   getSpawnTransform(): SpawnTransform;
   setPlayerState?(pos: THREE.Vector3, onFloor: boolean): void;
+  toggleXRay?(): boolean;
+  isXRayEnabled?(): boolean;
+  getGroundRotationY?(): number;
 
   update(dt: number): void;
   dispose(): void;

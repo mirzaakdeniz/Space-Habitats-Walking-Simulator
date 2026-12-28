@@ -36,6 +36,11 @@ License: https://docs.ambientcg.com/license/
 - `public/assets/kits/kenney-space-kit/` — **Kenney Space Kit** (153 `.glb` low-poly space models + `License.txt`): https://kenney.nl/assets/space-kit
 - License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
 
+### 3D Interior Props — Poly Haven via BlenderKit (CC0 1.0 Universal)
+Integrated into `docs/blender/von_braun_v2_asset.blend` and `docs/blender/magician_v2_asset.blend` (exported in `public/assets/models/von_braun_station.glb` and `public/assets/models/magician_train.glb`):
+- **Mid Century Lounge Chair** — Poly Haven (CC0 1.0): https://polyhaven.com/a/mid_century_lounge_chair (BlenderKit `f5f8aa7e-aa53-4c35-abb2-6c6c81b30604`)
+- **Potted Plant 01** — Poly Haven (CC0 1.0): https://polyhaven.com/a/potted_plant_01 (BlenderKit `fcd99862-9dc0-4735-bc8d-4b03b9f0a8f6`)
+
 ### Earth Texture — NASA Earth Observatory (Public Domain)
 - `public/assets/textures/earth/nasa_blue_marble_2048.jpg` — NASA Earth Observatory *Blue Marble (2002)* true-color global imagery (2048×1024 equirectangular).
 - Source: https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/

@@ -40,6 +40,7 @@ export class OpenPlatformElevator {
   private lastY = OpenPlatformElevator.BOTTOM_Y;
   private velocityY = 0;
   private readonly platformGroup = new THREE.Group();
+  private readonly physics: PhysicsWorld;
   private readonly platformBody: RAPIER.RigidBody;
   private readonly pressables: PressableBtn[] = [];
   private readonly statusStripMat: THREE.MeshStandardMaterial;
@@ -70,7 +71,8 @@ export class OpenPlatformElevator {
     this.platformGroup.position.set(0, this.currentY, 0);
     this.group.add(this.platformGroup);
 
-    this.platformBody = physics.createKinematicBody(
+    this.physics = physics;
+    this.platformBody = physics.createFixedBody(
       this.platformGroup.position,
       this.platformGroup.quaternion,
     );
@@ -174,7 +176,6 @@ export class OpenPlatformElevator {
     this.platformGroup.position.y = this.currentY;
     if (Math.abs(this.currentY - this.lastY) > 1e-6) {
       this.platformBody.setTranslation({ x: 0, y: this.currentY, z: 0 }, true);
-      this.platformBody.setNextKinematicTranslation({ x: 0, y: this.currentY, z: 0 });
     }
   }
 
@@ -399,20 +400,21 @@ export class OpenPlatformElevator {
     const D = OpenPlatformElevator.PLATFORM_D;
     const T = OpenPlatformElevator.PLATFORM_THICK;
 
-    // Visual deck slab (top flush at local y = 0)
-    k.box(materials.sinteredPlaza, new THREE.Vector3(0, -T * 0.5, 0), new THREE.Vector3(W, T, D), undefined, 0.05);
+    // Visual deck slab sits +0.04 m proud of landings to eliminate ground clipping / Z-fighting;
+    // Rapier collider top stays flush at local y = 0.0 for seamless walk-on at both stops.
+    k.box(materials.sinteredPlaza, new THREE.Vector3(0, -T * 0.5 + 0.04, 0), new THREE.Vector3(W, T, D), undefined, 0.05);
     physics.addBoxCollider(this.platformBody, new THREE.Vector3(W, T, D), new THREE.Vector3(0, -T * 0.5, 0));
     k.box(
       materials.domeSteel,
-      new THREE.Vector3(0, -T - 0.08, 0),
+      new THREE.Vector3(0, -T - 0.04, 0),
       new THREE.Vector3(W + 0.24, 0.16, D + 0.24),
       undefined,
       0.06,
     );
 
-    // Dynamic status LED perimeter strips (recessed cleanly flush to prevent snagging)
-    k.box(this.statusStripMat, new THREE.Vector3(0, 0.002, -D * 0.5 + 0.14), new THREE.Vector3(W - 0.3, 0.004, 0.12));
-    k.box(this.statusStripMat, new THREE.Vector3(0, 0.002, D * 0.5 - 0.2), new THREE.Vector3(W - 0.3, 0.004, 0.08));
+    // Dynamic status LED perimeter strips (+0.046 m proud of visual deck top)
+    k.box(this.statusStripMat, new THREE.Vector3(0, 0.046, -D * 0.5 + 0.14), new THREE.Vector3(W - 0.3, 0.006, 0.12));
+    k.box(this.statusStripMat, new THREE.Vector3(0, 0.046, D * 0.5 - 0.2), new THREE.Vector3(W - 0.3, 0.006, 0.08));
 
     // Glass balustrades on West (-X), East (+X), and South (+Z)
     const railH = 1.12;
@@ -581,6 +583,7 @@ export class OpenPlatformElevator {
   }
 
   public dispose(): void {
+    this.physics.removeBody(this.platformBody);
     for (const d of this.disposables) d.dispose();
   }
 }

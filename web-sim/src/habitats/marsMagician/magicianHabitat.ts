@@ -169,6 +169,10 @@ export class MagicianHabitat extends BaseHabitat {
     return false;
   }
 
+  public override getGroundRotationY(): number {
+    return this.elysiumWorld ? this.elysiumWorld.rotation.y : 0;
+  }
+
   public override getRadius(pos: THREE.Vector3): number {
     return Math.hypot(pos.x, pos.z);
   }

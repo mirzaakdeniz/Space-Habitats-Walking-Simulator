@@ -78,10 +78,12 @@ export class StationHUD {
     this.el.appendChild(this.promptEl);
 
     // Bottom keybind strip
+    const xrayHint = habitat.toggleXRay ? '  [X] X-Ray' : '';
+    const camHint = habitat.getGroundRotationY ? '  [C] Cam' : '';
     this.controlsBarEl = document.createElement('div');
     this.controlsBarEl.className = 'hud-controls-bar';
     this.controlsBarEl.textContent =
-      `[WASD] Move  [Shift] Sprint  [Space] Jump  [RMB] Binoculars  [E] Interact  [F/G] Ball  [R] Clear  [V] Orbit  [Bksp] Reset  [1-4] ${habitat.getPresetHotkeyLabel()}  [Esc] Menu`;
+      `[WASD] Move  [Shift] Sprint  [Space] Jump  [RMB] Binoculars  [E] Interact  [F/G] Ball  [R] Clear  [V] Orbit${camHint}${xrayHint}  [Bksp] Reset  [1-4] ${habitat.getPresetHotkeyLabel()}  [Esc] Menu`;
     this.el.appendChild(this.controlsBarEl);
 
     // Pause / Settings overlay
@@ -190,6 +192,22 @@ export class StationHUD {
       player.setPaused(false);
     });
     panel.appendChild(resetBtn);
+
+    if (habitat.toggleXRay) {
+      const xrayBtn = document.createElement('button');
+      xrayBtn.type = 'button';
+      xrayBtn.className = 'pause-btn';
+      const syncXRayLabel = () => {
+        const on = habitat.isXRayEnabled?.() ?? false;
+        xrayBtn.textContent = `X-Ray Underground Vision: ${on ? 'ON' : 'OFF'} [X]`;
+      };
+      syncXRayLabel();
+      xrayBtn.addEventListener('click', () => {
+        habitat.toggleXRay?.();
+        syncXRayLabel();
+      });
+      panel.appendChild(xrayBtn);
+    }
 
     const launcherBtn = document.createElement('button');
     launcherBtn.type = 'button';

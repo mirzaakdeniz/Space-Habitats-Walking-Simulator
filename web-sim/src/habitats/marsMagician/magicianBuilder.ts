@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshKit } from '../../core/meshKit';
 import { NoiseField, SeededRng } from '../../core/noise';
 import type { PhysicsWorld } from '../../core/physics';
@@ -650,8 +651,29 @@ export function buildMagicianWorld(
     }
   }
 
-  for (const m of ks.commit(trainRoot, 'TrainShell')) disposables.push(m.geometry);
-  for (const m of ki.commit(trainRoot, 'TrainInterior')) disposables.push(m.geometry);
+  const legacyShellMeshes = ks.commit(trainRoot, 'TrainShell');
+  const legacyIntMeshes = ki.commit(trainRoot, 'TrainInterior');
+  for (const m of legacyShellMeshes) disposables.push(m.geometry);
+  for (const m of legacyIntMeshes) disposables.push(m.geometry);
+
+  // Swap in the rational thick-walled Blender V2 MAGICIAN train GLB in browser runtime
+  // (keeps 100% of Rapier zero-snag colliders, interactive consoles, screens & Vitest unchanged).
+  if (typeof document !== 'undefined') {
+    const loader = new GLTFLoader();
+    void loader
+      .loadAsync('./assets/models/magician_train.glb')
+      .then((gltf) => {
+        const model = gltf.scene;
+        model.name = 'MagicianTrainBlenderV2';
+        mats.applyToMeshTree(model);
+        trainRoot.add(model);
+        for (const m of legacyShellMeshes) m.visible = false;
+        for (const m of legacyIntMeshes) m.visible = false;
+      })
+      .catch((err) => {
+        console.warn('Could not load magician_train.glb, using procedural fallback:', err);
+      });
+  }
 
   const bGeom = new THREE.SphereGeometry(0.032, 6, 4);
   const mabrBubbles = new THREE.InstancedMesh(bGeom, x.bubble, bubbleMatrices.length);

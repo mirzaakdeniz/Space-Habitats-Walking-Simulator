@@ -4,11 +4,13 @@ import { NoiseField, SeededRng } from '../../core/noise';
 import type { MaterialLibrary } from '../../world/materials';
 
 export const TRACK_RADIUS = 300.0;
-export const DOME_HALF_SPAN = 13.0;
-export const DOME_BASE_Y = -6.0;
-export const DOME_HEIGHT = 25.5;
-export const FLOOR_Y = -26.0;
-export const SHELF_Y = -5.5;
+export const TRACK_CENTER_Y = -12.0;
+export const TUNNEL_RADIUS = 7.4;
+export const DOME_HALF_SPAN = TUNNEL_RADIUS;
+export const DOME_BASE_Y = TRACK_CENTER_Y - 1.5;
+export const DOME_HEIGHT = TUNNEL_RADIUS + 1.5;
+export const FLOOR_Y = -18.0;
+export const SHELF_Y = 0.5;
 
 export interface MarsCraterRig {
   commsDish: THREE.Object3D;
@@ -16,6 +18,8 @@ export interface MarsCraterRig {
   patrolRover: THREE.Group;
   dustPoints: THREE.Points;
   dustBasePos: Float32Array;
+  setXRay(enabled: boolean): void;
+  isXRay(): boolean;
   dispose(): void;
 }
 
@@ -39,22 +43,23 @@ function terrainHeight(r: number, theta: number): number {
   const n2 = Math.sin(theta * 13 + r * 0.045) * 0.5 + Math.cos(theta * 9 - r * 0.032) * 0.5;
   const n3 = Math.sin(theta * 23 + r * 0.08) * 0.35;
 
-  if (r <= 170) {
+  if (r <= 165) {
     return FLOOR_Y + n1 * 0.45 + n2 * 0.2;
-  } else if (r <= 278) {
-    const t = (r - 170) / 108;
+  } else if (r <= 265) {
+    const t = (r - 165) / 100;
     const smoothT = t * t * (3 - 2 * t);
-    const slopeNoise = (n1 * 1.4 + n2 * 0.7) * Math.sin(t * Math.PI);
+    const slopeNoise = (n1 * 1.1 + n2 * 0.5) * Math.sin(t * Math.PI);
     return FLOOR_Y + (SHELF_Y - FLOOR_Y) * smoothT + slopeNoise;
-  } else if (r <= 322) {
-    return SHELF_Y;
-  } else if (r <= 430) {
-    const t = (r - 322) / 108;
+  } else if (r <= 340) {
+    // Natural flat Martian surface terrace around y ≈ +0.5 m strictly above the buried y = -3.9 m tunnel vault crown
+    return SHELF_Y + n1 * 0.18 + n2 * 0.12;
+  } else if (r <= 440) {
+    const t = (r - 340) / 100;
     const peak = Math.sin(t * Math.PI);
-    return SHELF_Y + (1.5 - SHELF_Y) * t + peak * (14.5 + n1 * 4.5 + n2 * 2.2);
+    return SHELF_Y + (1.8 - SHELF_Y) * t + peak * (12.0 + n1 * 3.8 + n2 * 1.8);
   } else {
-    const t = THREE.MathUtils.clamp((r - 430) / 1370, 0, 1);
-    const plains = 1.5 + Math.sin(r * 0.008 + theta * 2) * 6 + n1 * 7.5 + n2 * 4;
+    const t = THREE.MathUtils.clamp((r - 440) / 1360, 0, 1);
+    const plains = 1.8 + Math.sin(r * 0.008 + theta * 2) * 5.5 + n1 * 6.5 + n2 * 3.5;
     const ridge = t * t * (48 + Math.sin(theta * 7 + 0.4) * 26 + Math.cos(theta * 11 - 0.8) * 16 + n3 * 12);
     return plains + ridge;
   }
@@ -65,18 +70,19 @@ function terrainColor(r: number, y: number): THREE.Color {
   const wall = new THREE.Color(0.46, 0.24, 0.16);
   const rim = new THREE.Color(0.75, 0.43, 0.27);
   const plains = new THREE.Color(0.64, 0.34, 0.21);
-  if (r < 170) return basin;
-  if (r < 278) return basin.clone().lerp(wall, Math.sin(((r - 170) / 108) * Math.PI) * 0.85);
-  if (r < 322) return new THREE.Color(0.44, 0.31, 0.26);
-  if (r < 430) return wall.clone().lerp(rim, THREE.MathUtils.clamp((y + 4) / 18, 0, 1));
-  return plains.clone().lerp(new THREE.Color(0.55, 0.3, 0.19), THREE.MathUtils.clamp((r - 430) / 1200, 0, 1));
+  if (r < 165) return basin;
+  if (r < 265) return basin.clone().lerp(wall, Math.sin(((r - 165) / 100) * Math.PI) * 0.85);
+  if (r < 340) return new THREE.Color(0.56, 0.31, 0.21);
+  if (r < 440) return wall.clone().lerp(rim, THREE.MathUtils.clamp((y + 4) / 18, 0, 1));
+  return plains.clone().lerp(new THREE.Color(0.55, 0.3, 0.19), THREE.MathUtils.clamp((r - 440) / 1200, 0, 1));
 }
 
-function domeArchPt(t: number, radialOffset: number): THREE.Vector2 {
+function tunnelArchPt(t: number, radialOffset: number): THREE.Vector2 {
   const ang = Math.PI * (1 - t);
+  const r = TUNNEL_RADIUS + radialOffset;
   return new THREE.Vector2(
-    (DOME_HALF_SPAN + radialOffset) * Math.cos(ang),
-    DOME_BASE_Y + (DOME_HEIGHT + radialOffset) * Math.sin(ang),
+    r * Math.cos(ang),
+    r * Math.sin(ang),
   );
 }
 
@@ -104,8 +110,8 @@ function extrudeProfile(
   for (let si = 0; si < segs; si++) {
     const a0 = (si * Math.PI * 2) / segs;
     const a1 = ((si + 1) * Math.PI * 2) / segs;
-    const c0 = new THREE.Vector3(Math.cos(a0) * TRACK_RADIUS, 0, Math.sin(a0) * TRACK_RADIUS);
-    const c1 = new THREE.Vector3(Math.cos(a1) * TRACK_RADIUS, 0, Math.sin(a1) * TRACK_RADIUS);
+    const c0 = new THREE.Vector3(Math.cos(a0) * TRACK_RADIUS, TRACK_CENTER_Y, Math.sin(a0) * TRACK_RADIUS);
+    const c1 = new THREE.Vector3(Math.cos(a1) * TRACK_RADIUS, TRACK_CENTER_Y, Math.sin(a1) * TRACK_RADIUS);
     frameBasis(a0, bankRad).extractBasis(x0, y0, z0);
     frameBasis(a1, bankRad).extractBasis(x1, y1, z1);
 
@@ -233,11 +239,14 @@ export function buildMarsCraterWorld(
   tGeom.setAttribute('color', new THREE.Float32BufferAttribute(tColors, 3));
   tGeom.setAttribute('uv', new THREE.Float32BufferAttribute(tUvs, 2));
   tGeom.computeVertexNormals();
-  const terrainMesh = new THREE.Mesh(tGeom, mats.marsRegolith);
+  const terrainMat = mats.marsRegolith.clone();
+  terrainMat.side = THREE.DoubleSide;
+  const terrainMesh = new THREE.Mesh(tGeom, terrainMat);
   terrainMesh.name = 'CraterTerrain_NoCol';
   terrainMesh.receiveShadow = true;
+  terrainMesh.renderOrder = 2;
   root.add(terrainMesh);
-  disposables.push(tGeom);
+  disposables.push(tGeom, terrainMat);
 
   // 2. Sculpted Martian Boulders (noise-displaced instanced rocks)
   const rockMat = new THREE.MeshStandardMaterial({ color: '#73402b', roughness: 0.94, metalness: 0.02, side: THREE.DoubleSide });
@@ -320,7 +329,7 @@ export function buildMarsCraterWorld(
     const a = (i * Math.PI * 2) / 360;
     const m = frameBasis(a, bankRad);
     m.extractBasis(bx, by, bz);
-    const pos = new THREE.Vector3(Math.cos(a) * TRACK_RADIUS, 0, Math.sin(a) * TRACK_RADIUS).addScaledVector(by, -1.24);
+    const pos = new THREE.Vector3(Math.cos(a) * TRACK_RADIUS, TRACK_CENTER_Y, Math.sin(a) * TRACK_RADIUS).addScaledVector(by, -1.24);
     m.setPosition(pos);
     coilIm.setMatrixAt(i, m);
   }
@@ -328,112 +337,140 @@ export function buildMarsCraterWorld(
   root.add(coilIm);
   disposables.push(coilGeom);
 
-  // 180 viaduct piers flush under viaduct underside
-  const pierGeom = new THREE.BoxGeometry(1.8, 6.0, 1.2);
+  // 180 viaduct piers flush under viaduct underside inside the buried tunnel invert
+  const pierGeom = new THREE.BoxGeometry(1.8, 5.2, 1.2);
   const pierIm = new THREE.InstancedMesh(pierGeom, mats.domeSteel, 180);
   for (let i = 0; i < 180; i++) {
     const a = (i * Math.PI * 2) / 180;
     const m = ringBasis(a);
-    m.setPosition(Math.cos(a) * (TRACK_RADIUS + 2.02), -3.8, Math.sin(a) * (TRACK_RADIUS + 2.02));
+    m.setPosition(Math.cos(a) * (TRACK_RADIUS + 2.02), TRACK_CENTER_Y - 3.8, Math.sin(a) * (TRACK_RADIUS + 2.02));
     pierIm.setMatrixAt(i, m);
   }
   pierIm.instanceMatrix.needsUpdate = true;
   root.add(pierIm);
   disposables.push(pierGeom);
 
-  // 4. Grand 180-Arch Steel-and-Glass Train-Shed Dome
-  const archVerts: number[] = [];
-  const steps = 14;
+  // 4. Underground Radiation-Shielded Bored Concrete Tunnel Vault (strictly below y = 0!)
+  // Inner radius 7.4 m (crown y = -4.6 m, outer concrete crown y = -3.9 m, invert y = -18.5 m).
+  // Buried under ~4.5 m of flat Martian regolith (surface y ≈ +0.5 m, 0.08 mSv/day).
+  const tunnelMat = mats.maglevConcrete.clone();
+  tunnelMat.side = THREE.DoubleSide;
+  const tunnelWireMat = new THREE.MeshBasicMaterial({
+    color: '#2ad4ff',
+    wireframe: true,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+  });
+  disposables.push(tunnelMat, tunnelWireMat);
+
+  const vaultPts: THREE.Vector2[] = [];
+  for (let ai = 0; ai <= 14; ai++) vaultPts.push(tunnelArchPt(ai / 14, 0.0));
+  const vaultGeom = extrudeProfile(gSegs, vaultPts, 0, false);
+  const vaultMesh = new THREE.Mesh(vaultGeom, tunnelMat);
+  vaultMesh.name = 'TunnelVault_NoCol';
+  vaultMesh.renderOrder = 1;
+  root.add(vaultMesh);
+  const vaultWire = new THREE.Mesh(vaultGeom, tunnelWireMat);
+  vaultWire.name = 'TunnelVaultWire_NoCol';
+  vaultWire.visible = false;
+  root.add(vaultWire);
+  disposables.push(vaultGeom);
+
+  // Tunnel invert floor liner (at y = TRACK_CENTER_Y - 6.5 = -18.5 m)
+  const invertGeom = extrudeProfile(gSegs, [
+    new THREE.Vector2(-TUNNEL_RADIUS, -6.5),
+    new THREE.Vector2(TUNNEL_RADIUS, -6.5),
+    new THREE.Vector2(TUNNEL_RADIUS, -7.1),
+    new THREE.Vector2(-TUNNEL_RADIUS, -7.1),
+  ], 0);
+  const invertMesh = new THREE.Mesh(invertGeom, tunnelMat);
+  invertMesh.name = 'TunnelInvert_NoCol';
+  root.add(invertMesh);
+  disposables.push(invertGeom);
+
+  // 180 internal concrete structural stiffening ribs + overhead tunnel light strips
+  const ribVerts: number[] = [];
+  const steps = 12;
   for (let i = 0; i < steps; i++) {
     const t0 = i / steps;
     const t1 = (i + 1) / steps;
-    const out0 = domeArchPt(t0, 0);
-    const out1 = domeArchPt(t1, 0);
-    const in0 = domeArchPt(t0, -1.15);
-    const in1 = domeArchPt(t1, -1.15);
-    const o0 = new THREE.Vector3(out0.x, out0.y, 0);
-    const o1 = new THREE.Vector3(out1.x, out1.y, 0);
-    const i0 = new THREE.Vector3(in0.x, in0.y, 0);
-    const i1 = new THREE.Vector3(in1.x, in1.y, 0);
-    addTrussBox(archVerts, o0, o1, 0.42, 0.56);
-    addTrussBox(archVerts, i0, i1, 0.34, 0.46);
-    addTrussBox(archVerts, i0, o0, 0.22, 0.3);
-    if (i % 2 === 0) addTrussBox(archVerts, i0, o1, 0.18, 0.24);
-    else addTrussBox(archVerts, o0, i1, 0.18, 0.24);
+    const a0 = tunnelArchPt(t0, -0.25);
+    const a1 = tunnelArchPt(t1, -0.25);
+    addTrussBox(ribVerts, new THREE.Vector3(a0.x, a0.y, 0), new THREE.Vector3(a1.x, a1.y, 0), 0.45, 0.58);
   }
-  const oEnd = domeArchPt(1, 0);
-  const iEnd = domeArchPt(1, -1.15);
-  addTrussBox(archVerts, new THREE.Vector3(iEnd.x, iEnd.y, 0), new THREE.Vector3(oEnd.x, oEnd.y, 0), 0.24, 0.32);
-  for (const side of [-1, 1]) {
-    const px = side * (DOME_HALF_SPAN - 0.55);
-    addTrussBox(archVerts, new THREE.Vector3(px, DOME_BASE_Y - 1.5, 0), new THREE.Vector3(px, DOME_BASE_Y + 3.0, 0), 1.45, 1.15);
-  }
-  const tieL = domeArchPt(0.18, -1.15);
-  const tieR = domeArchPt(0.82, -1.15);
-  addTrussBox(archVerts, new THREE.Vector3(tieL.x, tieL.y, 0), new THREE.Vector3(tieR.x, tieR.y, 0), 0.18, 0.18);
-
-  const archGeom = new THREE.BufferGeometry();
-  archGeom.setAttribute('position', new THREE.Float32BufferAttribute(archVerts, 3));
-  archGeom.computeVertexNormals();
-  const archIm = new THREE.InstancedMesh(archGeom, mats.domeSteel, gSegs);
+  const ribGeom = new THREE.BufferGeometry();
+  ribGeom.setAttribute('position', new THREE.Float32BufferAttribute(ribVerts, 3));
+  ribGeom.computeVertexNormals();
+  const ribIm = new THREE.InstancedMesh(ribGeom, tunnelMat, gSegs);
   for (let i = 0; i < gSegs; i++) {
     const a = (i * Math.PI * 2) / gSegs;
     const m = ringBasis(a);
-    m.setPosition(Math.cos(a) * TRACK_RADIUS, 0, Math.sin(a) * TRACK_RADIUS);
-    archIm.setMatrixAt(i, m);
+    m.setPosition(Math.cos(a) * TRACK_RADIUS, TRACK_CENTER_Y, Math.sin(a) * TRACK_RADIUS);
+    ribIm.setMatrixAt(i, m);
   }
-  archIm.instanceMatrix.needsUpdate = true;
-  root.add(archIm);
-  disposables.push(archGeom);
+  ribIm.instanceMatrix.needsUpdate = true;
+  root.add(ribIm);
+  disposables.push(ribGeom);
 
-  // 9 longitudinal purlin rings
-  const purlinTs = [0.06, 0.16, 0.27, 0.38, 0.5, 0.62, 0.73, 0.84, 0.94];
-  for (const pt of purlinTs) {
-    const c = domeArchPt(pt, -0.35);
-    const pg = extrudeProfile(gSegs, [
-      new THREE.Vector2(c.x - 0.22, c.y - 0.24),
-      new THREE.Vector2(c.x + 0.22, c.y - 0.24),
-      new THREE.Vector2(c.x + 0.22, c.y + 0.24),
-      new THREE.Vector2(c.x - 0.22, c.y + 0.24),
-    ], 0);
-    root.add(new THREE.Mesh(pg, mats.domeSteelLight));
-    disposables.push(pg);
-  }
+  // Continuous overhead cool-white tunnel LED strip mounted along inner vault crown
+  const stripPt = tunnelArchPt(0.5, -0.55);
+  const stripGeom = extrudeProfile(gSegs, [
+    new THREE.Vector2(stripPt.x - 0.30, stripPt.y - 0.08),
+    new THREE.Vector2(stripPt.x + 0.30, stripPt.y - 0.08),
+    new THREE.Vector2(stripPt.x + 0.30, stripPt.y + 0.08),
+    new THREE.Vector2(stripPt.x - 0.30, stripPt.y + 0.08),
+  ], 0);
+  const stripMesh = new THREE.Mesh(stripGeom, mats.lightCool);
+  stripMesh.name = 'TunnelLEDStrip_NoCol';
+  root.add(stripMesh);
+  disposables.push(stripGeom);
 
-  // Parapet retaining walls
+  // Tunnel lower sidewall retaining liners (y = -6.5 .. 0.2 relative to TRACK_CENTER_Y)
   for (const side of [-1, 1]) {
-    const wx = side * (DOME_HALF_SPAN - 0.15);
+    const wx = side * (TUNNEL_RADIUS - 0.32);
     const wg = extrudeProfile(gSegs, [
-      new THREE.Vector2(wx - 0.45, DOME_BASE_Y - 0.8),
-      new THREE.Vector2(wx + 0.45, DOME_BASE_Y - 0.8),
-      new THREE.Vector2(wx + 0.45, DOME_BASE_Y + 2.4),
-      new THREE.Vector2(wx - 0.45, DOME_BASE_Y + 2.4),
+      new THREE.Vector2(wx - 0.45, -6.6),
+      new THREE.Vector2(wx + 0.45, -6.6),
+      new THREE.Vector2(wx + 0.45, 0.3),
+      new THREE.Vector2(wx - 0.45, 0.3),
     ], 0);
-    root.add(new THREE.Mesh(wg, mats.maglevConcrete));
+    root.add(new THREE.Mesh(wg, tunnelMat));
     disposables.push(wg);
   }
 
-  // Continuous Fresnel Glass Train-Shed Vault Shell
-  const arcPts: THREE.Vector2[] = [];
-  for (let ai = 0; ai <= 16; ai++) arcPts.push(domeArchPt(ai / 16, -0.05));
-  const glassGeom = extrudeProfile(gSegs, arcPts, 0, false);
-  const glassMesh = new THREE.Mesh(glassGeom, mats.domeGlass);
-  glassMesh.name = 'DomeGlassVault_NoCol';
-  root.add(glassMesh);
-  disposables.push(glassGeom);
-
-  // UPGRADE: 12 glowing cyan/amber track distance chevron pylons every 30° (157 m)
-  const chevronGeom = new THREE.BoxGeometry(0.45, 3.2, 0.35);
+  // Distance chevron markers every 30° (157 m) inside the tunnel
+  const chevronGeom = new THREE.BoxGeometry(0.35, 2.2, 0.30);
   const chevronIm = new THREE.InstancedMesh(chevronGeom, mats.accentAmber, 12);
   for (let i = 0; i < 12; i++) {
     const a = (i * Math.PI * 2) / 12;
     const m = ringBasis(a);
-    m.setPosition(Math.cos(a) * (TRACK_RADIUS - 11.4), DOME_BASE_Y + 4.2, Math.sin(a) * (TRACK_RADIUS - 11.4));
+    m.setPosition(Math.cos(a) * (TRACK_RADIUS - (TUNNEL_RADIUS - 0.95)), TRACK_CENTER_Y + 0.8, Math.sin(a) * (TRACK_RADIUS - (TUNNEL_RADIUS - 0.95)));
     chevronIm.setMatrixAt(i, m);
   }
   chevronIm.instanceMatrix.needsUpdate = true;
   root.add(chevronIm);
   disposables.push(chevronGeom);
+
+  // 12 compact Surface Radiation-Monitoring Pylons & Thermal Exhaust Vents at ground level (y ≈ +0.5 m)
+  const ventGeom = new THREE.BoxGeometry(2.8, 3.6, 5.4);
+  const ventIm = new THREE.InstancedMesh(ventGeom, mats.brushedSteel, 12);
+  const radCapGeom = new THREE.CylinderGeometry(0.45, 0.45, 1.4, 10);
+  const radCapIm = new THREE.InstancedMesh(radCapGeom, mats.accentCyan, 12);
+  for (let i = 0; i < 12; i++) {
+    const a = ((i + 0.5) * Math.PI * 2) / 12;
+    const vy = terrainHeight(TRACK_RADIUS, a);
+    const m = ringBasis(a);
+    m.setPosition(Math.cos(a) * TRACK_RADIUS, vy + 1.4, Math.sin(a) * TRACK_RADIUS);
+    ventIm.setMatrixAt(i, m);
+    const mc = ringBasis(a);
+    mc.setPosition(Math.cos(a) * TRACK_RADIUS, vy + 3.6, Math.sin(a) * TRACK_RADIUS);
+    radCapIm.setMatrixAt(i, mc);
+  }
+  ventIm.instanceMatrix.needsUpdate = true;
+  radCapIm.instanceMatrix.needsUpdate = true;
+  root.add(ventIm, radCapIm);
+  disposables.push(ventGeom, radCapGeom);
 
   // 5. Central Martian Base (batched with MeshKit)
   const base = new THREE.Group();
@@ -605,12 +642,50 @@ export function buildMarsCraterWorld(
   root.add(dustPoints);
   disposables.push(dustGeom, dustMat);
 
+  let xrayEnabled = false;
+  const setXRay = (enabled: boolean) => {
+    xrayEnabled = enabled;
+    if (enabled) {
+      terrainMat.transparent = true;
+      terrainMat.opacity = 0.24;
+      terrainMat.depthWrite = false;
+      terrainMat.emissive.set('#145a78');
+      terrainMat.emissiveIntensity = 0.30;
+      tunnelMat.transparent = true;
+      tunnelMat.opacity = 0.14;
+      tunnelMat.depthWrite = false;
+      tunnelMat.emissive.set('#1d82a8');
+      tunnelMat.emissiveIntensity = 0.35;
+      tunnelWireMat.opacity = 0.22;
+      vaultWire.visible = true;
+    } else {
+      terrainMat.transparent = false;
+      terrainMat.opacity = 1.0;
+      terrainMat.depthWrite = true;
+      terrainMat.emissive.set('#000000');
+      terrainMat.emissiveIntensity = 0.0;
+      tunnelMat.transparent = false;
+      tunnelMat.opacity = 1.0;
+      tunnelMat.depthWrite = true;
+      tunnelMat.emissive.set('#000000');
+      tunnelMat.emissiveIntensity = 0.0;
+      tunnelWireMat.opacity = 0.0;
+      vaultWire.visible = false;
+    }
+    terrainMat.needsUpdate = true;
+    tunnelMat.needsUpdate = true;
+  };
+
   return {
     commsDish,
     beaconMat,
     patrolRover,
     dustPoints,
     dustBasePos,
+    setXRay,
+    isXRay() {
+      return xrayEnabled;
+    },
     dispose() {
       for (const d of disposables) d.dispose();
     },

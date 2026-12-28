@@ -264,13 +264,22 @@ class App {
         }
       } else if (id === 'martian_maglev' && viewPreset) {
         const marsHab = activeHab as MartianMaglevHabitat;
-        if (viewPreset === 'lounge' && marsHab.wagonPivot) {
-          this.player.position.copy(marsHab.wagonPivot.localToWorld(new THREE.Vector3(0, 1.0, 4.5)));
-          this.player.quaternion.copy(marsHab.wagonPivot.quaternion);
+        if (viewPreset === 'lounge' && marsHab.carPivots[0]) {
+          this.player.position.copy(marsHab.carPivots[0].localToWorld(new THREE.Vector3(0.6, 1.0, 2.5)));
+          this.player.quaternion.copy(marsHab.carPivots[0].quaternion);
+        } else if (viewPreset === 'lab' && marsHab.carPivots[2]) {
+          this.player.position.copy(marsHab.carPivots[2].localToWorld(new THREE.Vector3(0.0, 1.0, -11.5)));
+          this.player.quaternion.copy(marsHab.carPivots[2].quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI)));
+        } else if (viewPreset === 'xray') {
+          marsHab.toggleXRay();
+          this.player.setOrbitMode(2, 0.52, 0.62, 520);
+        } else if (viewPreset === 'trackside') {
+          marsHab.toggleXRay();
+          this.player.setOrbitMode(1, -0.78, 0.22, 65);
         } else if (viewPreset === 'orbit') {
-          this.player.setOrbitView(false, -0.78, 0.28, 46);
+          this.player.setOrbitMode(0, -0.78, 0.25, 65);
         } else if (viewPreset === 'crater') {
-          this.player.setOrbitView(true, 0.52, 0.42, 470);
+          this.player.setOrbitMode(2, 0.52, 0.42, 520);
         }
       } else if (id === 'mars_magician' && viewPreset) {
         if (viewPreset === 'command') {

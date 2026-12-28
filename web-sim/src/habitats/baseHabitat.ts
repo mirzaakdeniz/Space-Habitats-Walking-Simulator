@@ -196,6 +196,10 @@ export class BaseHabitat implements Habitat {
     // Optional per-habitat hook (e.g., Lunar Jump Lab height tracker).
   }
 
+  public getGroundRotationY(): number {
+    return 0;
+  }
+
   public update(dt: number): void {
     for (const elev of this.elevators) elev.update(dt);
   }

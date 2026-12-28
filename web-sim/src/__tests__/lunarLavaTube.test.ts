@@ -134,12 +134,23 @@ describe('Lunar Lava Tube watertight geometry, elevator, & upgrades', () => {
       expect(elev.currentY).toBeCloseTo(OpenPlatformElevator.BOTTOM_Y, 2);
       expect(hab.buttonTargets.length).toBeGreaterThanOrEqual(7); // UP, DOWN, 2 call kiosks, circadian, gravity, crane, telescope
 
-      // 4a. Walking horizontally on the docked elevator platform moves freely without jumping
-      const pHandle = physics.createPlayerBody(new THREE.Vector3(0, OpenPlatformElevator.BOTTOM_Y + 0.86, 0), new THREE.Quaternion());
+      // 4a. Walking horizontally onto and across the docked elevator platform moves smoothly (zero stutter frames!)
+      const pHandle = physics.createPlayerBody(new THREE.Vector3(0, OpenPlatformElevator.BOTTOM_Y + 0.86, -4.5), new THREE.Quaternion());
       pHandle.controller.setUp({ x: 0, y: 1, z: 0 });
-      pHandle.controller.computeColliderMovement(pHandle.collider, { x: 0.4, y: -0.02, z: 0 });
-      const mv = pHandle.controller.computedMovement();
-      expect(mv.x).toBeGreaterThan(0.25);
+      let zeroStepFrames = 0;
+      let totalHoriz = 0;
+      for (let f = 0; f < 60; f++) {
+        physics.step();
+        pHandle.controller.computeColliderMovement(pHandle.collider, { x: 0, y: -0.02, z: 4.4 / 60 });
+        const mv = pHandle.controller.computedMovement();
+        const stepH = Math.hypot(mv.x, mv.z);
+        totalHoriz += stepH;
+        if (stepH < 0.01) zeroStepFrames++;
+        const p = pHandle.body.translation();
+        pHandle.body.setTranslation({ x: p.x + mv.x, y: p.y + mv.y, z: p.z + mv.z }, true);
+      }
+      expect(zeroStepFrames).toBe(0);
+      expect(totalHoriz).toBeGreaterThan(2.5);
 
       elev.goUp();
       for (let i = 0; i < 60 * 14; i++) {

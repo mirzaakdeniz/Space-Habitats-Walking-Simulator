@@ -18,17 +18,17 @@ export const HABITAT_CARDS: HabitatCardMeta[] = [
     title: 'Lunar Lava Tube Habitat',
     accent: '#48e8ff',
     specs:
-      'Marius Hills Pit · 0.165g Moon Gravity\n-40 m Deep Basalt Cavern · 17°C\n50 m Surface Geodesic Glass Dome\nOpen-Top 2-Button Platform Elevator\nVillage Park · Hydroponics · ISRU',
+      'Marius Hills Pit · 0.165g Moon Gravity\n-40 m Deep Basalt Cavern · 17°C\n50 m Surface Geodesic Dome (Blender)\nOpen-Top 2-Button Platform Elevator\nVillage Park · Hydroponics · ISRU',
     available: true,
   },
   {
     id: 'martian_maglev',
     key: '3',
-    tag: 'LARGE CRATER RING · LIVE',
+    tag: 'UNDERGROUND RING · LIVE',
     title: 'Martian Crater Maglev (Ares Express)',
     accent: '#ffbd5c',
     specs:
-      '600 m Crater Ring · 1.661 RPM\nMars 0.38g + Spin = 1.000g Floor\n187.8 km/h Cruise · 67.7° Bank\n180-Arch Steel & Glass Train-Shed\nCentral Martian Base · Solar · Lander',
+      '-12 m Underground Tunnel · 600 m Ring\n4.5 m Regolith Shield (0.08 mSv/day)\n3 Articulated Curved Cars (Blender)\n187.8 km/h Cruise · 67.7° Bank · 1.000g\n[X] X-Ray Vision · [C] Ground-Fixed Cams',
     available: true,
   },
   {

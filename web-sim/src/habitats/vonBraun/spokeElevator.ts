@@ -89,7 +89,7 @@ export class SpokeElevator implements SpokeElevatorHandle {
 
     this.updateCabTransform(false);
 
-    this.cabBody = physics.createKinematicBody(this.cabNode.position, this.cabNode.quaternion);
+    this.cabBody = physics.createFixedBody(this.cabNode.position, this.cabNode.quaternion);
     this.buildTubeColliders(physics);
     this.buildTubeMesh(materials);
 
@@ -361,8 +361,6 @@ export class SpokeElevator implements SpokeElevatorHandle {
       };
       this.cabBody.setTranslation(pos, true);
       this.cabBody.setRotation(rot, true);
-      this.cabBody.setNextKinematicTranslation(pos);
-      this.cabBody.setNextKinematicRotation(rot);
     }
   }
 

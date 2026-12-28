@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshKit } from '../../core/meshKit';
 import { NoiseField, SeededRng } from '../../core/noise';
 import type { PhysicsWorld } from '../../core/physics';
@@ -1464,7 +1465,7 @@ export function buildLunarHabitatWorld(
   });
   const waterMesh = new THREE.Mesh(waterGeom, waterMat);
   waterMesh.name = 'ReflectionPoolWater_NoCol';
-  waterMesh.position.set(pxPool, FLOOR_Y + 0.22, 0);
+  waterMesh.position.set(pxPool, FLOOR_Y + 0.26, 0);
   visual.add(waterMesh);
   disposables.push(waterGeom, waterMat);
   for (const sx of [-3.4, 0, 3.4]) {
@@ -1846,10 +1847,51 @@ export function buildLunarHabitatWorld(
     addPerson(kits.East, x, new THREE.Vector3(px, FLOOR_Y, pz), rng.next() * Math.PI * 2, false, 'suit');
   }
 
-  // Commit all batched zone meshes
+  // Commit all batched zone meshes (tracked so Blender GLB cleanly replaces them in browser)
+  const swappableVisuals: THREE.Object3D[] = [];
   for (const z of zones) {
     const ms = kits[z].commit(visual, z);
-    for (const m of ms) disposables.push(m.geometry);
+    for (const m of ms) {
+      disposables.push(m.geometry);
+      swappableVisuals.push(m);
+    }
+  }
+  const STATIC_INSTANCED_NAMES = new Set([
+    'DomePlants_NoCol',
+    'GardenShrubsMid_NoCol',
+    'GardenShrubsSun_NoCol',
+    'LawnTufts_NoCol',
+    'TreeCanopyDeep_NoCol',
+    'TreeCanopyMid_NoCol',
+    'TreeCanopySun_NoCol',
+    'HydroCropsMid_NoCol',
+    'HydroCropsSun_NoCol',
+    'CerealCrops_NoCol',
+    'VineFoliageDeep_NoCol',
+    'VineFoliageMid_NoCol',
+    'TomatoClusters_NoCol',
+  ]);
+  for (const child of visual.children) {
+    if (STATIC_INSTANCED_NAMES.has(child.name)) swappableVisuals.push(child);
+  }
+
+  let disposed = false;
+  if (typeof window !== 'undefined') {
+    const loader = new GLTFLoader();
+    loader.load(
+      './assets/models/lunar_lava_tube.glb',
+      (gltf) => {
+        if (disposed) return;
+        mats.applyToMeshTree(gltf.scene);
+        gltf.scene.name = 'LunarLavaTubeBlenderGLB_NoCol';
+        visual.add(gltf.scene);
+        for (const obj of swappableVisuals) obj.visible = false;
+      },
+      undefined,
+      () => {
+        // Keep procedural architecture visible if GLB is unavailable
+      },
+    );
   }
 
   const rig: LunarAnimatedRig = {
@@ -1886,6 +1928,7 @@ export function buildLunarHabitatWorld(
       return craneActive;
     },
     dispose() {
+      disposed = true;
       for (const d of disposables) d.dispose();
     },
   };

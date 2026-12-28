@@ -69,6 +69,8 @@ export class StationPlayer {
   private orbitTarget = new THREE.Vector3();
   private orbitAltTarget = new THREE.Vector3();
   private orbitUseAlt = false;
+  /** 0 = follow vehicle, 1 = ground-fixed trackside, 2 = ground-fixed overview */
+  private orbitMode: 0 | 1 | 2 = 0;
   private orbitDragging = false;
   private lookDragging = false;
   private lastPointerX = 0;
@@ -162,11 +164,30 @@ export class StationPlayer {
   public setOrbitView(useAlt: boolean, yaw?: number, pitch?: number, dist?: number): void {
     this.isOrbitCam = true;
     this.orbitUseAlt = useAlt;
+    this.orbitMode = useAlt ? 2 : 0;
     if (yaw !== undefined) this.orbitYaw = yaw;
     if (pitch !== undefined) this.orbitPitch = pitch;
     if (dist !== undefined) this.orbitDist = dist;
     else this.orbitDist = useAlt ? this.orbitAltDist : this.orbitDist;
     this.updateOrbitCamera();
+  }
+
+  public setOrbitMode(mode: 0 | 1 | 2, yaw?: number, pitch?: number, dist?: number): void {
+    this.isOrbitCam = true;
+    this.orbitMode = mode;
+    this.orbitUseAlt = mode === 2;
+    if (yaw !== undefined) this.orbitYaw = yaw;
+    if (pitch !== undefined) this.orbitPitch = pitch;
+    if (dist !== undefined) this.orbitDist = dist;
+    else if (mode === 2) this.orbitDist = this.orbitAltDist;
+    else this.orbitDist = this.habitat.getOrbitCameraDefaults().dist;
+    this.updateOrbitCamera();
+  }
+
+  public getOrbitModeLabel(): string {
+    if (this.orbitMode === 1) return 'ORBIT · GROUND TRACKSIDE';
+    if (this.orbitMode === 2) return 'ORBIT · GROUND OVERVIEW';
+    return 'ORBIT · FOLLOW VEHICLE';
   }
 
   public resize(width: number, height: number): void {
@@ -261,12 +282,31 @@ export class StationPlayer {
         this.toggleOrbitCam();
         break;
       case 'KeyC':
-        if (this.isOrbitCam && !this.orbitAltTarget.equals(this.orbitTarget)) {
-          this.orbitUseAlt = !this.orbitUseAlt;
-          this.orbitDist = this.orbitUseAlt
-            ? this.orbitAltDist
-            : this.habitat.getOrbitCameraDefaults().dist;
-          this.updateOrbitCamera();
+        if (this.isOrbitCam) {
+          const hasGround = typeof this.habitat.getGroundRotationY === 'function';
+          if (hasGround) {
+            this.orbitMode = ((this.orbitMode + 1) % 3) as 0 | 1 | 2;
+            this.orbitUseAlt = this.orbitMode === 2;
+            this.orbitDist =
+              this.orbitMode === 2
+                ? this.orbitAltDist
+                : this.habitat.getOrbitCameraDefaults().dist;
+            this.updateOrbitCamera();
+            this.callbacks.onToast(`Camera: ${this.getOrbitModeLabel()}`);
+          } else if (!this.orbitAltTarget.equals(this.orbitTarget)) {
+            this.orbitUseAlt = !this.orbitUseAlt;
+            this.orbitDist = this.orbitUseAlt
+              ? this.orbitAltDist
+              : this.habitat.getOrbitCameraDefaults().dist;
+            this.updateOrbitCamera();
+          }
+        }
+        break;
+      case 'KeyX':
+        if (this.habitat.toggleXRay) {
+          const on = this.habitat.toggleXRay();
+          this.audio.playChime();
+          this.callbacks.onToast(`X-Ray Underground Vision: ${on ? 'ON' : 'OFF'}`);
         }
         break;
       case 'Digit1':
@@ -592,12 +632,21 @@ export class StationPlayer {
   }
 
   private updateOrbitCamera(): void {
-    const tgt = this.orbitUseAlt ? this.orbitAltTarget : this.orbitTarget;
-    this.orbitCamera.position.set(
-      tgt.x + Math.cos(this.orbitPitch) * Math.sin(this.orbitYaw) * this.orbitDist,
-      tgt.y + Math.sin(this.orbitPitch) * this.orbitDist,
-      tgt.z + Math.cos(this.orbitPitch) * Math.cos(this.orbitYaw) * this.orbitDist,
-    );
+    const baseTgt = this.orbitMode === 2 ? this.orbitAltTarget : this.orbitTarget;
+    const tgt = baseTgt.clone();
+    const rotY = this.orbitMode > 0 && this.habitat.getGroundRotationY ? this.habitat.getGroundRotationY() : 0;
+    const ox = Math.cos(this.orbitPitch) * Math.sin(this.orbitYaw) * this.orbitDist;
+    const oy = Math.sin(this.orbitPitch) * this.orbitDist;
+    const oz = Math.cos(this.orbitPitch) * Math.cos(this.orbitYaw) * this.orbitDist;
+
+    if (rotY !== 0) {
+      const yAxis = new THREE.Vector3(0, 1, 0);
+      tgt.applyAxisAngle(yAxis, rotY);
+      const off = new THREE.Vector3(ox, oy, oz).applyAxisAngle(yAxis, rotY);
+      this.orbitCamera.position.copy(tgt).add(off);
+    } else {
+      this.orbitCamera.position.set(tgt.x + ox, tgt.y + oy, tgt.z + oz);
+    }
     this.orbitCamera.lookAt(tgt);
   }
 
@@ -794,7 +843,7 @@ export class StationPlayer {
       gEff,
       gDelta: gEff - gStatic,
       mode: this.isOrbitCam
-        ? 'ORBIT CAM'
+        ? this.getOrbitModeLabel()
         : this.isZeroG
           ? 'ZERO-G 6-DOF'
           : this.isSitting
